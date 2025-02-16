@@ -1,0 +1,17 @@
+version: "3.9"
+services:
+  bot:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.bot
+    volumes:
+      - ./data:/app/data
+    restart: always
+
+  celery_worker:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.worker
+    volumes:
+      - ./data:/app/data
+    restart: always
