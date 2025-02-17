@@ -6,34 +6,21 @@ import tempfile
 import time
 import uuid
 
-from moviepy import AudioFileClip, CompositeAudioClip, concatenate_audioclips
-from moviepy import VideoFileClip
 from loguru import logger
 
+from tools.video_test import overlay_text_on_video
 from config import BASE_DIR
-from tools.elevenlabs import process_text_to_speech
-
-
-async def test_video():
-    data = await process_text_to_speech("Лёша")
-    filename = f"{BASE_DIR}/app/assets/video/{uuid.uuid4()}.mp4"
-    await overlay_audio(
-        f"{BASE_DIR}/app/assets/video/main.mp4",
-        f"{BASE_DIR}/app/assets/audio/audio.mp3",
-        data,
-        filename,
-    )
-
 
 async def overlay_audio(
-    video_path: str, audio_path: str, name: BytesIO, file_name: str
+    video_path: str, audio_path: str, name: BytesIO, file_name: str, name_text: str
 ) -> None:
     logger.info("Создание видео.")
     start_time = time.perf_counter()
     try:
         await asyncio.to_thread(
-            process_audio_video_ffmpeg, video_path, audio_path, name, file_name
+            process_audio_video_ffmpeg, video_path, audio_path, name, file_name, name_text
         )
+        logger.info(f"{os.path.getsize(file_name) / (1024 * 1024)}")
     except Exception as e:
         logger.exception(f"Ошибка при наложении аудио: {e}")
         return
@@ -41,53 +28,13 @@ async def overlay_audio(
     elapsed_time = end_time - start_time
     logger.info(f"Время выполнения overlay_audio: {elapsed_time:.6f} секунд")
 
-
-def process_audio_video(
-    video_path: str, audio_path: str, name: BytesIO, file_name: str
-) -> None:
-    insert_temp = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as insert_temp:
-            insert_temp.write(name.getvalue())
-            insert_temp.flush()  # Убедитесь, что данные записаны
-
-        # Используем контекстные менеджеры для MoviePy
-        with VideoFileClip(video_path) as video_clip, AudioFileClip(
-            insert_temp.name
-        ) as replacement_audio, AudioFileClip(audio_path) as audio_clip:
-
-            new_audio = concatenate_audioclips(
-                [
-                    audio_clip.subclipped(0, 29),
-                    replacement_audio,
-                    audio_clip.subclipped(30),
-                ]
-            )
-
-            composite_audio = CompositeAudioClip([video_clip.audio, new_audio])
-            video_clip.audio = composite_audio
-
-            video_clip.write_videofile(file_name, audio_codec="aac", logger=None)
-
-    except FileNotFoundError:
-        logger.exception(f"Файл не найден.")
-        return
-    except Exception as e:
-        logger.exception(f"Ошибка при наложении аудио: {e}")
-        return
-    finally:
-        if insert_temp and os.path.exists(insert_temp.name):
-            try:
-                os.remove(insert_temp.name)
-                logger.info(f"Временный файл {insert_temp.name} удален.")
-            except Exception as e:
-                logger.error(
-                    f"Ошибка при удалении временного файла {insert_temp.name}: {e}"
-                )
-
+import subprocess
+import tempfile
+import os
+from io import BytesIO
 
 def process_audio_video_ffmpeg(
-    video_path: str, audio_path: str, name: BytesIO, file_name: str
+    video_path: str, audio_path: str, name: BytesIO, file_name: str, name_text: str
 ) -> None:
     insert_temp = None
     temp_audio1 = None
@@ -187,31 +134,31 @@ def process_audio_video_ffmpeg(
 
             os.remove(concat_list_path)  # Удаляем временный список файлов
 
-        # Комбинируем аудио с видео, сохраняя оригинальный звук
-        # Мы используем фильтр amix для смешивания оригинального аудио и нового аудио
-        # 1. Оригинальный видео аудио - первый вход [0:a]
-        # 2. Новое аудио (combined_audio) - второй вход [1:a]
-        # Результат - [aout]
+        # Комбинируем аудио с видео, добавляем текст
         cmd = [
             "ffmpeg",
             "-y",
             "-loglevel",
             "quiet",
             "-i",
-            video_path,  # Входное видео с оригинальным аудио
+            video_path,
             "-i",
-            combined_audio,  # Новая аудио дорожка
+            combined_audio,
             "-filter_complex",
-            "[0:a][1:a]amix=inputs=2:duration=longest:dropout_transition=3[aout]",
+            f"[0:v]drawtext=text='{str(name_text).capitalize()}':enable='between(t\\,11\\,11.76)':x=(w-text_w)/2:y=(h-text_h)/2:fontcolor=black:fontsize=40[vout];[0:a][1:a]amix=inputs=2:duration=longest:dropout_transition=3[aout]",
             "-map",
-            "0:v:0",  # Сопоставляем видео поток из первого входа
+            "[vout]",
             "-map",
-            "[aout]",  # Сопоставляем смешанное аудио
+            "[aout]",
             "-c:v",
-            "copy",  # Копируем видео поток без изменений
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "23",
             "-c:a",
-            "aac",  # Кодируем аудио в AAC
-            "-shortest",  # Обрезаем до длины самого короткого потока
+            "aac",
+            "-shortest",
             file_name,
         ]
         subprocess.run(
@@ -239,6 +186,3 @@ def process_audio_video_ffmpeg(
                         f"Ошибка при удалении временного файла {temp_file}: {e}"
                     )
 
-
-if __name__ == "__main__":
-    asyncio.run(test_video())

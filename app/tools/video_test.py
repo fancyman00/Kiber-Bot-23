@@ -1,43 +1,48 @@
-from moviepy import ImageClip, TextClip, CompositeVideoClip
+from functools import partial
+from moviepy import VideoFileClip, TextClip, CompositeVideoClip
 
-def overlay_text(image_path, text, position, angle, font_size=50, color='black', font="C:/Windows/Fonts/arial.ttf"):
-    """
-    Накладывает текст на изображение по указанным координатам и углу поворота.
-    
-    :param image_path: Путь к изображению
-    :param text: Текст для наложения
-    :param position: Кортеж (x, y) — координаты текста
-    :param angle: Угол поворота текста в градусах
-    :param font_size: Размер шрифта
-    :param color: Цвет текста
-    :param font: Шрифт текста
-    :return: Объект CompositeVideoClip с наложенным текстом
-    """
-    # Загружаем изображение
-    image = ImageClip(image_path)
-    print(image.size)
-    # Создаем текстовый клип
-    text_clip = (TextClip(text=text, font_size=font_size, color=color, font=font, size=image.size)
-                 .with_position(position)
-                 .with_duration(10)  # Длительность клипа, важно для CompositeVideoClip
-                 )
-    text_clip = text_clip.resized(1.5)
+from config import BASE_DIR
 
-    # Поворачиваем
-    text_clip = text_clip.rotated(angle)
 
-    # Уменьшаем обратно
-    text_clip = text_clip.resized(0.7)
-    # Накладываем текст на изображение
-    final_clip = CompositeVideoClip([image, text_clip])
-    
+
+def overlay_text_on_video(video_path, text):
+    video_clip = VideoFileClip(video_path)
+    video_duration = 0.76
+
+    def translate(t, start_pos, end_pos):
+        if abs(t - video_duration) < 0.001:
+            return end_pos
+
+        x = int(start_pos[0] + t / video_duration * (end_pos[0] - start_pos[0]))
+        y = int(start_pos[1] + t / video_duration * (end_pos[1] - start_pos[1]))
+
+        return (x, y)
+
+    start_pos = (0, 0)
+    end_pos = (-5, 0)
+
+    partial_translate = partial(translate, start_pos=start_pos, end_pos=end_pos)
+
+    text_clip = (
+        TextClip(
+            text=text,
+            font_size=24,
+            color="black",
+            font=f"{BASE_DIR}/app/assets/font/source.OTF",
+            size=video_clip.size,
+        )
+        .with_position(partial_translate)
+        .with_start(11)
+        .with_duration(video_duration)
+    )
+
+    def rotate_angle(t, fps):
+        if t == 0:
+            return 0
+        return 3.5 * (t + 1 / fps) / video_duration
+
+    text_clip = text_clip.rotated(lambda t: rotate_angle(t, 60))
+
+    final_clip = CompositeVideoClip([video_clip, text_clip])
+
     return final_clip
-
-# Пример использования
-clip = overlay_text("background.jpg", "Привет, мир!", (-20, -90), -8)
-import numpy as np
-
-frame = clip.get_frame(0)  # Получаем кадр
-rgb_frame = frame[:, :, :3]  # Убираем альфа-канал
-from PIL import Image
-Image.fromarray(np.uint8(rgb_frame)).save("output.jpg")

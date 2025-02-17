@@ -14,7 +14,8 @@ class BackgroundTaskManager:
         self.redis = redis.StrictRedis(
             host=host, port=port, username=username, password=password, db=db, decode_responses=True
         )
-
+        self.redis.flushdb()
+        
     def create_task(self, user_id, task_id):
         # Устанавливаем ключ с TTL (время жизни), чтобы избежать застревания
         self.redis.set(f"task:{user_id}", task_id, ex=3600 * 4)  # TTL 4 часа

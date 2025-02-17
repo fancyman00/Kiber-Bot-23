@@ -1,6 +1,6 @@
 from aiogram.types import Message
 from loguru import logger
-from bot.admin import add_city, add_city_from_file, help
+from bot.admin import add_city, help
 from tools.valid import is_valid_phone
 from users.models import User
 from bot.task import add_user_to_sheet, video_task
@@ -67,6 +67,7 @@ async def user_handler(message: Message):
         if not user:
             logger.error("Не был найден пользователь перед отправкой видео.")
             return
+        add_user_to_sheet.delay(user.to_dict())
         lead_info, lead_message_text, lead_message = await send_in_chats(user)
         name = str(user.child_name).lower()
         video_task.delay(
@@ -76,7 +77,6 @@ async def user_handler(message: Message):
             lead_message.message_id,
             lead_message_text,
         )
-        add_user_to_sheet.delay(user.to_dict())
 
 
 async def restart_handler(message: Message):
