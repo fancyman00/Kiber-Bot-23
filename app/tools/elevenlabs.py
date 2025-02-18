@@ -9,13 +9,13 @@ from config import settings
 from tools.http import make_download_request
 
 async def process_text_to_speech(text: str, max_attempts: int = 3) -> io.BytesIO:
-    url = "https://api.elevenlabs.io/v1/text-to-speech/0W0uJepa22ONUAuyqIPA"
+    url = "https://api.elevenlabs.io/v1/text-to-speech/OEMgmT0GOmQB6N01Ad2d"
 
     body = {
         "text": text,
-        "voice_id": "0W0uJepa22ONUAuyqIPA",
+        "voice_id": "OEMgmT0GOmQB6N01Ad2d",
         "model_id": "eleven_multilingual_v2",
-        "voice_settings": {"stability": 0.5, "similarity_boost": 0.5, "style": 0.5, "use_speaker_boost": True},
+        "voice_settings": {"stability": 0.9, "similarity_boost": 0.2, "style": 0.5, "use_speaker_boost": True},
     }
 
     for attempt in range(max_attempts):

@@ -39,131 +39,68 @@ def process_audio_video_ffmpeg(
     insert_temp = None
     temp_audio1 = None
     temp_audio2 = None
-    combined_audio = None  # Инициализируем переменную
+    modified_audio1 = None
+    modified_audio2 = None
+    combined_audio = None
     try:
-        # Создаём временный файл для заменяющего аудио
-        with tempfile.NamedTemporaryFile(
-            suffix=".mp3", delete=False
-        ) as insert_temp_file:
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as insert_temp_file:
             insert_temp_file.write(name.getvalue())
             insert_temp_file.flush()
-            insert_temp = insert_temp_file.name  # Сохраняем путь
+            insert_temp = insert_temp_file.name
+        temp_trimmed = insert_temp + "_trimmed.mp3"
 
-        # Создаём временные файлы для частей аудио
-        with tempfile.NamedTemporaryFile(
-            suffix=".mp3", delete=False
-        ) as temp_audio1_file, tempfile.NamedTemporaryFile(
-            suffix=".mp3", delete=False
-        ) as temp_audio2_file:
+        subprocess.run([
+            "ffmpeg", "-y", "-loglevel", "quiet", "-i", insert_temp,
+            "-af", "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.1:stop_periods=1:stop_threshold=-50dB:stop_silence=0.1",
+            "-t", "1", "-c:a", "libmp3lame", temp_trimmed
+        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as temp_audio1_file, tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as temp_audio2_file:
             temp_audio1 = temp_audio1_file.name
             temp_audio2 = temp_audio2_file.name
 
-            # Вырезаем первые 29 секунд
-            subprocess.run(
-                [
-                    "ffmpeg",
-                    "-y",
-                    "-loglevel",
-                    "quiet",
-                    "-i",
-                    audio_path,
-                    "-t",
-                    "29",
-                    "-c",
-                    "copy",
-                    temp_audio1,
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+            subprocess.run([
+                "ffmpeg", "-y", "-loglevel", "quiet", "-i", audio_path, "-t", "26.5", "-c", "copy", temp_audio1
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-            # Вырезаем аудио после 30 секунд
-            subprocess.run(
-                [
-                    "ffmpeg",
-                    "-y",
-                    "-loglevel",
-                    "quiet",
-                    "-i",
-                    audio_path,
-                    "-ss",
-                    "30",
-                    "-c",
-                    "copy",
-                    temp_audio2,
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+            subprocess.run([
+                "ffmpeg", "-y", "-loglevel", "quiet", "-i", audio_path, "-ss", "27.5", "-c", "copy", temp_audio2
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-        # Объединяем аудио части
-        with tempfile.NamedTemporaryFile(
-            suffix=".mp3", delete=False
-        ) as combined_audio_file:
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as modified_audio1_file, tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as modified_audio2_file, tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as modified_audio3_file:
+            modified_audio1 = modified_audio1_file.name
+            modified_audio2 = modified_audio2_file.name
+            modified_audio3 = modified_audio3_file.name
+
+            for temp_audio, modified_audio in [(temp_audio1, modified_audio1), (temp_audio2, modified_audio2), (insert_temp, modified_audio3)]:
+                subprocess.run([
+                    "ffmpeg", "-y", "-loglevel", "quiet", "-i", temp_audio, "-af",
+                    "asetrate=44100*0.8,atempo=1.25",
+                    "-c:a", "libmp3lame", modified_audio
+                ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as combined_audio_file:
             combined_audio = combined_audio_file.name
-            # Создаём файл списка для ffmpeg
             concat_list_path = combined_audio + "_list.txt"
             with open(concat_list_path, "w") as f:
-                f.write(f"file '{temp_audio1}'\n")
-                f.write(f"file '{insert_temp}'\n")
-                f.write(f"file '{temp_audio2}'\n")
+                f.write(f"file '{modified_audio1}'\n")
+                f.write(f"file '{modified_audio3}'\n")
+                f.write(f"file '{modified_audio2}'\n")
 
-            # Объединяем аудио части с помощью ffmpeg concat
-            subprocess.run(
-                [
-                    "ffmpeg",
-                    "-y",
-                    "-loglevel",
-                    "quiet",
-                    "-f",
-                    "concat",
-                    "-safe",
-                    "0",
-                    "-i",
-                    concat_list_path,
-                    "-c",
-                    "copy",
-                    combined_audio,
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+            subprocess.run([
+                "ffmpeg", "-y", "-loglevel", "quiet", "-f", "concat", "-safe", "0", "-i", concat_list_path, "-c", "copy", combined_audio
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-            os.remove(concat_list_path)  # Удаляем временный список файлов
+            os.remove(concat_list_path)
 
-        # Комбинируем аудио с видео, добавляем текст
         cmd = [
-            "ffmpeg",
-            "-y",
-            "-loglevel",
-            "quiet",
-            "-i",
-            video_path,
-            "-i",
-            combined_audio,
+            "ffmpeg", "-y", "-loglevel", "quiet", "-i", video_path, "-i", combined_audio,
             "-filter_complex",
-            f"[0:v]drawtext=text='{str(name_text).capitalize()}':enable='between(t\\,11\\,11.76)':x=(w-text_w)/2:y=(h-text_h)/2:fontcolor=black:fontsize=40[vout];[0:a][1:a]amix=inputs=2:duration=longest:dropout_transition=3[aout]",
-            "-map",
-            "[vout]",
-            "-map",
-            "[aout]",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "fast",
-            "-crf",
-            "23",
-            "-c:a",
-            "aac",
-            "-shortest",
-            file_name,
+            f"[0:v]drawtext=text='{str(name_text).capitalize()}':enable='between(t\\,11\\,11.76)':x=(w-text_w)/2:y=(h-text_h)/2:fontfile='{BASE_DIR}/app/assets/font/source.otf':fontcolor=black:fontsize=64[vout]",
+            "-map", "[vout]", "-map", "1:a", "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+            "-c:a", "aac", "-shortest", file_name
         ]
-        subprocess.run(
-            cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     except subprocess.CalledProcessError as e:
         logger.exception(f"Ошибка при обработке с помощью ffmpeg: {e}")
@@ -175,14 +112,10 @@ def process_audio_video_ffmpeg(
         logger.exception(f"Неизвестная ошибка: {e}")
         return
     finally:
-        # Удаление временных файлов
-        for temp_file in [insert_temp, temp_audio1, temp_audio2, combined_audio]:
+        for temp_file in [insert_temp, temp_audio1, temp_audio2, modified_audio1, modified_audio2, combined_audio, modified_audio3]:
             if temp_file and os.path.exists(temp_file):
                 try:
                     os.remove(temp_file)
                     logger.info(f"Временный файл {temp_file} удален.")
                 except Exception as e:
-                    logger.error(
-                        f"Ошибка при удалении временного файла {temp_file}: {e}"
-                    )
-
+                    logger.error(f"Ошибка при удалении временного файла {temp_file}: {e}")

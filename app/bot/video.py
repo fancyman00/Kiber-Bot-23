@@ -101,7 +101,7 @@ async def create_video(name: str) -> str:
     logger.info(f"Время выполнения process_text_to_speech: {elapsed_time:.6f} секунд")
     await overlay_audio(
         f"{BASE_DIR}/app/assets/video/no_audio.mp4",
-        f"{BASE_DIR}/app/assets/audio/source.mp3",
+        f"{BASE_DIR}/app/assets/audio/audio.mp3",
         data,
         filename,
         name

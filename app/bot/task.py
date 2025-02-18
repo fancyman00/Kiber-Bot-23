@@ -57,14 +57,25 @@ def video_task(
         logger.exception(f"Ошибка в задаче video_task_test: {e}")
     finally:
         task_manager.remove_task(user_id)
-        pass
 
 
-@celery_app.task(rate_limit='55/m')
-def add_user_to_sheet(user: dict):
+@celery_app.task(bind=True, ignore_result=True, max_retries=2, default_retry_delay=900, rate_limit='55/m')
+def add_user_to_sheet(self, user: dict):
     try:
-        loop = asyncio.get_event_loop()
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-    return loop.run_until_complete(handle_user_task(user))
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            # Проверяем, закрыт ли цикл событий
+        if loop.is_closed():
+            logger.warning("Цикл событий закрыт, создаем новый.")
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+
+        loop.run_until_complete(handle_user_task(user))
+    except Exception as e:
+        logger.exception(f"Ошибка в задаче add_user_to_sheet: {e}")
+    finally:
+        if loop and not loop.is_closed():
+            loop.close()  # Важно!

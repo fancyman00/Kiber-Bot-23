@@ -67,9 +67,10 @@ async def user_handler(message: Message):
         if not user:
             logger.error("Не был найден пользователь перед отправкой видео.")
             return
-        add_user_to_sheet.delay(user.to_dict())
         lead_info, lead_message_text, lead_message = await send_in_chats(user)
         name = str(user.child_name).lower()
+        # add_user_to_sheet.delay(user.to_dict())
+        logger.info("video_task DELAY")
         video_task.delay(
             lead_info.chat_id,
             {"telegram_id": lead_info.telegram_id},

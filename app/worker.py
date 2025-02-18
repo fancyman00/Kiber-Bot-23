@@ -15,7 +15,7 @@ logger.add("celery.log", rotation="10 MB", retention="7 days", level="DEBUG")
 celery_app = Celery(
     broker=f"redis://{settings.REDIS.USER}:{settings.REDIS.PASS}@{settings.REDIS.HOST}:{settings.REDIS.PORT}/2",      
     backend=f"redis://{settings.REDIS.USER}:{settings.REDIS.PASS}@{settings.REDIS.HOST}:{settings.REDIS.PORT}/3",      
-    include=['bot.test', 'bot.bot']
+    include=['bot.task']
 )
 
 celery_app.conf.update(
