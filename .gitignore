@@ -2,3 +2,21 @@
 /output.jpg
 /output.png
 /venv
+
+# Local environment and private keys
+.env
+.env.*
+!.env.example
+!.env.*.example
+credentials.json
+authorized_key.json
+authorized-key.json
+service-account*.json
+*service_account*.json
+*.pem
+*.key
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
